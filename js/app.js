@@ -379,8 +379,8 @@ function showApp(){
 }
 async function init(){
   const configured=await initFirebase().catch(()=>false);
-  if(!configured){ $("#setupNotice").classList.remove("hidden"); $("#modeBadge").classList.remove("hidden"); await seedDemo(); }
-  await loadSettings();
+  if(!configured){ $("#setupNotice").classList.remove("hidden"); $("#modeBadge").classList.remove("hidden"); await seedDemo().catch(()=>{}); }
+  await loadSettings().catch(()=>{}); // settings unreadable while signed out — never block UI binding
   // restore demo session
   if(!fb){
     const saved=localStorage.getItem("att_session");
