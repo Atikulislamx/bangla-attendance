@@ -78,7 +78,7 @@
     </div>
     <div class="card">
       <h2>Attendance দিন</h2>
-      <p class="hint">Classroom-এর screen-এ দেখানো QR scan করুন অথবা PIN দিন। Location (GPS) চালু রাখুন — campus-এর ভেতরে থাকতে হবে।</p>
+      <p class="hint"><strong>কীভাবে দেবেন:</strong> Teacher session চালু করলে classroom-এর screen-এ (teacher-এর phone/projector-এ) একটি QR code ও তার পাশে ৬ সংখ্যার <strong>PIN</strong> দেখাবে। হয় QR scan করুন, নয়তো যারা scan করতে পারছেন না তারা screen-এ দেখা PIN-টি নিচে লিখুন। PIN প্রতি ৪৫ সেকেন্ডে বদলে যায়, তাই screen-এর <em>বর্তমান</em> PIN-টাই লিখতে হবে — পুরনো PIN চলবে না। Location (GPS) চালু রাখুন — campus-এর ভেতরে থাকতে হবে।</p>
       <div id="qrReader" class="hidden"></div>
       <div class="row">
         <button id="scanBtn" class="btn primary">📷 QR Scan</button>
@@ -110,6 +110,20 @@
 
     <div class="card" data-admin-panel="session">
       <h2>Attendance Session চালু করুন</h2>
+      <div class="guide">
+        <strong>কীভাবে attendance নেবেন:</strong>
+        <ol>
+          <li><strong>Weekly Routine</strong> বা <strong>Daily Classes</strong> tab-এ class যোগ করে Save করুন (প্রথমবার শুধু)।</li>
+          <li>এখানে তারিখ ও class বেছে <strong>Session Open</strong> চাপুন — QR ও PIN দেখাবে।</li>
+          <li>QR/PIN classroom screen-এ দেখান। Student-রা QR scan করে, অথবা screen-এর PIN নিজের app-এ লিখে attendance দেবে।</li>
+        </ol>
+        <div class="row">
+          <button id="gotoRoutineBtn" class="btn ghost small">১) Weekly Routine-এ class যোগ করুন</button>
+          <button id="gotoDailyBtn" class="btn ghost small">Daily Classes-এ class যোগ করুন</button>
+          <button id="testClassBtn" class="btn small">🧪 আজকের জন্য test class যোগ করুন</button>
+        </div>
+      </div>
+      <div id="sessionEmpty" class="notice-inline hidden">⚠️ এই তারিখে এখনো কোনো class নেই, তাই Session Open করা যাবে না। উপরের ধাপ ১ অনুযায়ী আগে class যোগ করুন — অথবা শুধু test করতে চাইলে “🧪 আজকের জন্য test class যোগ করুন” চাপুন।</div>
       <div class="row">
         <input type="date" id="sessionDate">
         <select id="sessionClass"></select>
@@ -117,9 +131,10 @@
         <button id="closeSessionBtn" class="btn danger hidden">Session Close</button>
       </div>
       <div id="sessionBox" class="session-box hidden">
+        <p class="hint"><strong>এই QR classroom screen-এ দেখান</strong> — student-রা নিজের phone দিয়ে scan করবে।</p>
         <div id="sessionQr"></div>
-        <div class="pin-display">PIN: <strong id="sessionPin"></strong></div>
-        <p class="hint">QR/PIN প্রতি ৪৫ সেকেন্ডে বদলে যাবে · <span id="sessionCountdown"></span></p>
+        <div class="pin-display">Student-দের এই PIN বলুন/দেখান: <strong id="sessionPin"></strong></div>
+        <p class="hint">যারা QR scan করতে পারবে না, তারা এই PIN নিজের app-এ লিখে attendance দেবে। QR/PIN প্রতি ৪৫ সেকেন্ডে বদলে যাবে · <span id="sessionCountdown"></span></p>
         <p>উপস্থিত: <strong id="sessionCount">0</strong> জন</p>
         <div id="sessionPresent"></div>
       </div>
@@ -128,7 +143,7 @@
 
     <div class="card hidden" data-admin-panel="routine">
       <h2>Weekly Routine (সাপ্তাহিক)</h2>
-      <p class="hint">প্রতিদিনের class একবার সেট করে দিন। পরে Daily Classes থেকে নির্দিষ্ট দিনের পরিবর্তন করা যাবে।</p>
+      <p class="hint">প্রতিদিনের class একবার সেট করে দিন: দিনের নিচে <strong>+ Class</strong> চেপে subject, teacher-এর নাম ও সময় লিখুন, তারপর নিচে <strong>Routine Save করুন</strong> চাপুন। Save না করলে class যোগ হবে না। পরে Daily Classes থেকে নির্দিষ্ট দিনের পরিবর্তন করা যাবে।</p>
       <div id="routineEditor"></div>
       <button id="saveRoutineBtn" class="btn primary">Routine Save করুন</button>
       <p id="routineMsg" class="msg"></p>
@@ -136,6 +151,7 @@
 
     <div class="card hidden" data-admin-panel="daily">
       <h2>Daily Classes (নির্দিষ্ট দিন)</h2>
+      <p class="hint">শুধু একটি নির্দিষ্ট তারিখের class বদলাতে/যোগ করতে: তারিখ বেছে <strong>+ Class যোগ করুন</strong> চেপে subject ও সময় লিখে <strong>Save করুন</strong> চাপুন। Save না করলে যোগ হবে না।</p>
       <div class="row">
         <input type="date" id="dailyDate">
         <button id="loadDailyBtn" class="btn">Load</button>

@@ -44,3 +44,7 @@ footer{text-align:center;color:var(--muted);padding:18px;font-size:13px}
 .teacher{color:var(--muted);font-size:13px}
 footer p{margin:4px 0}
 @media(max-width:640px){.crest{width:52px;height:52px}}
+.guide{background:#eef3ff;border:1.5px solid #c3d0f5;border-radius:var(--radius);padding:12px 16px;margin-bottom:12px;line-height:1.6}
+.guide ol{margin:6px 0 10px;padding-left:22px}
+.notice-inline{background:#fff8e1;border:1.5px solid var(--gold);border-radius:var(--radius);padding:10px 14px;margin-bottom:12px;line-height:1.55}
+.btn:disabled{opacity:.45;cursor:not-allowed}

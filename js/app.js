@@ -29,7 +29,7 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const DAYS = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36);
-const todayStr = (d=new Date()) => d.toISOString().slice(0,10);
+const todayStr = (d=new Date()) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; // local date (Asia/Dhaka), not UTC
 const esc = (s="") => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function msg(el, text, ok=false){ el.textContent=text; el.className="msg "+(ok?"ok":"err"); }
 async function sha(text){ const b=await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
@@ -261,9 +261,16 @@ async function stopScanner(){ if(scanner){ try{await scanner.stop();}catch{} sca
 // ---------- Admin: session ----------
 async function refreshSessionClasses(){
   const date=$("#sessionDate").value||todayStr();
-  const classes=await classesForDate(date);
-  $("#sessionClass").innerHTML = classes.map(c=>`<option value="${esc(c.id)}">${esc(c.start)}–${esc(c.end)} · ${esc(c.subject)}${c.teacher?` · ${esc(c.teacher)}`:""}</option>`).join("")
-    || '<option value="">এই দিনে কোনো class নেই</option>';
+  try{
+    const classes=await classesForDate(date);
+    $("#sessionClass").innerHTML = classes.map(c=>`<option value="${esc(c.id)}">${esc(c.start)}–${esc(c.end)} · ${esc(c.subject)}${c.teacher?` · ${esc(c.teacher)}`:""}</option>`).join("")
+      || '<option value="">এই দিনে কোনো class নেই</option>';
+    $("#sessionEmpty").classList.toggle("hidden", classes.length>0);
+    $("#openSessionBtn").disabled = !classes.length;
+  }catch(e){ msg($("#sessionMsg"),"❌ Class list load হয়নি: "+e.message+" — internet check করে page refresh করুন।"); }
+}
+function gotoAdminTab(name){
+  const t=$(`[data-admin-tab="${name}"]`); if(t) t.click();
 }
 function newTokenPin(){ return {token:uid()+uid(), pin:String(Math.floor(100000+Math.random()*900000))}; }
 async function rotateSession(){
@@ -273,34 +280,37 @@ async function rotateSession(){
   await dbSet("sessions",activeSession.id,activeSession);
   $("#sessionPin").textContent=pin;
   const box=$("#sessionQr"); box.innerHTML="";
-  new QRCode(box,{text:JSON.stringify({sessionId:activeSession.id,token}),width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+  if(window.QRCode) new QRCode(box,{text:JSON.stringify({sessionId:activeSession.id,token}),width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+  else box.innerHTML='<p class="hint">⚠️ QR library load হয়নি — student-দের PIN ব্যবহার করতে বলুন, অথবা page refresh করুন।</p>';
   let left=45; $("#sessionCountdown").textContent=`${left}s পর বদলাবে`;
   clearInterval(sessionTimer);
   sessionTimer=setInterval(async()=>{
     left--; $("#sessionCountdown").textContent=`${left}s পর বদলাবে`;
-    const att=(await dbAll("attendance")).filter(a=>a.classKey===activeSession.classKey);
+    let att=[]; try{ att=(await dbAll("attendance")).filter(a=>a.classKey===activeSession.classKey); }catch{}
     $("#sessionCount").textContent=att.length;
     $("#sessionPresent").innerHTML=att.map(a=>`<div class="class-item"><span>${esc(a.studentName)} (Roll ${esc(a.roll)})</span><span class="pill present">✓</span></div>`).join("");
-    if(left<=0){ clearInterval(sessionTimer); rotateSession(); }
+    if(left<=0){ clearInterval(sessionTimer); rotateSession().catch(e=>msg($("#sessionMsg"),"❌ QR/PIN update হয়নি: "+e.message)); }
   },1000);
 }
 async function openSession(){
-  const date=$("#sessionDate").value||todayStr();
-  const classes=await classesForDate(date);
-  const c=classes.find(x=>x.id===$("#sessionClass").value);
-  if(!c) return msg($("#sessionMsg"),"আগে এই দিনের class যোগ করুন (Routine/Daily Classes)।");
-  const key=classKey(date,c);
-  activeSession={id:"sess_"+key,classKey:key,date,subject:c.subject,teacher:c.teacher||"",open:true,createdBy:me.id,...newTokenPin(),expiresAt:Date.now()+50000};
-  await dbSet("sessions",activeSession.id,activeSession);
-  $("#sessionBox").classList.remove("hidden"); $("#closeSessionBtn").classList.remove("hidden");
-  msg($("#sessionMsg"),`Session চালু: ${c.subject}${c.teacher?` (${c.teacher})`:""} — classroom screen-এ QR দেখান।`,true);
-  rotateSession();
+  try{
+    const date=$("#sessionDate").value||todayStr();
+    const classes=await classesForDate(date);
+    const c=classes.find(x=>x.id===$("#sessionClass").value);
+    if(!c) return msg($("#sessionMsg"),"⚠️ আগে এই দিনের class যোগ করুন — উপরের ধাপ ১ অনুযায়ী Weekly Routine বা Daily Classes tab-এ যান।");
+    const key=classKey(date,c);
+    activeSession={id:"sess_"+key,classKey:key,date,subject:c.subject,teacher:c.teacher||"",open:true,createdBy:me.id,...newTokenPin(),expiresAt:Date.now()+50000};
+    await dbSet("sessions",activeSession.id,activeSession);
+    $("#sessionBox").classList.remove("hidden"); $("#closeSessionBtn").classList.remove("hidden");
+    msg($("#sessionMsg"),`✅ Session চালু: ${c.subject}${c.teacher?` (${c.teacher})`:""} — এখন এই QR/PIN classroom screen-এ দেখান। Student-রা QR scan করে, অথবা screen-এর PIN নিজের app-এ লিখে attendance দেবে।`,true);
+    await rotateSession();
+  }catch(e){ msg($("#sessionMsg"),"❌ Session চালু হয়নি: "+e.message+" — internet/Firebase permission check করে আবার চেষ্টা করুন।"); }
 }
 async function closeSession(){
   if(!activeSession) return;
   clearInterval(sessionTimer);
   activeSession.open=false; activeSession.expiresAt=Date.now();
-  await dbSet("sessions",activeSession.id,activeSession);
+  try{ await dbSet("sessions",activeSession.id,activeSession); }catch(e){ msg($("#sessionMsg"),"❌ Session বন্ধ save হয়নি: "+e.message); }
   activeSession=null;
   $("#sessionBox").classList.add("hidden"); $("#closeSessionBtn").classList.add("hidden");
   msg($("#sessionMsg"),"Session বন্ধ করা হয়েছে।",true);
@@ -308,11 +318,11 @@ async function closeSession(){
 
 // ---------- Admin: routine & daily ----------
 function classRow(c={subject:"",teacher:"",start:"10:00",end:"10:45"}){
-  return `<div class="class-row"><input class="cr-subject" placeholder="Subject" value="${esc(c.subject)}"><input class="cr-teacher" placeholder="Teacher-এর নাম (ঐচ্ছিক)" value="${esc(c.teacher||"")}"><input class="cr-start" type="time" value="${esc(c.start)}"><input class="cr-end" type="time" value="${esc(c.end)}"><button type="button" class="btn danger small cr-del">✕</button></div>`;
+  return `<div class="class-row" data-class-id="${esc(c.id||uid())}"><input class="cr-subject" placeholder="Subject" value="${esc(c.subject)}"><input class="cr-teacher" placeholder="Teacher-এর নাম (ঐচ্ছিক)" value="${esc(c.teacher||"")}"><input class="cr-start" type="time" value="${esc(c.start)}"><input class="cr-end" type="time" value="${esc(c.end)}"><button type="button" class="btn danger small cr-del">✕</button></div>`;
 }
 function readClassRows(container){
   return [...container.querySelectorAll(".class-row")].map(r=>({
-    id:uid(),subject:r.querySelector(".cr-subject").value.trim(),
+    id:r.dataset.classId||uid(),subject:r.querySelector(".cr-subject").value.trim(),
     teacher:r.querySelector(".cr-teacher")?.value.trim()||"",
     start:r.querySelector(".cr-start").value,end:r.querySelector(".cr-end").value
   })).filter(c=>c.subject);
@@ -331,24 +341,56 @@ function bindClassRowButtons(root){
   root.querySelectorAll(".cr-del").forEach(b=>b.onclick=()=>b.closest(".class-row").remove());
 }
 async function saveRoutine(){
-  const days={};
-  $$("#routineEditor .routine-day").forEach(el=>{ days[el.dataset.day]=readClassRows(el); });
-  await dbSet("routine","weekly",{days});
-  msg($("#routineMsg"),"✅ Weekly routine save হয়েছে।",true); refreshSessionClasses();
+  try{
+    const days={};
+    $$("#routineEditor .routine-day").forEach(el=>{ days[el.dataset.day]=readClassRows(el); });
+    const total=Object.values(days).flat().length;
+    if(!total) return msg($("#routineMsg"),"⚠️ কোনো class লেখা হয়নি। দিনের নিচে “+ Class” চেপে subject ও সময় লিখে তারপর Save করুন।");
+    await dbSet("routine","weekly",{days});
+    await renderRoutine(); // reload rows so saved class ids stay stable
+    msg($("#routineMsg"),`✅ Weekly routine save হয়েছে (${total}টি class)। পরের ধাপ: “▶ Session / QR” tab-এ গিয়ে আজকের class বেছে Session Open করুন।`,true);
+    refreshSessionClasses();
+  }catch(e){ msg($("#routineMsg"),"❌ Routine save হয়নি: "+e.message+" — internet check করে আবার Save করুন।"); }
 }
 async function loadDaily(){
+ try{
   const date=$("#dailyDate").value||todayStr();
   const override=await dbGet("dailyClasses",date);
   const classes=override?(override.classes||[]):await classesForDate(date);
   $("#dailyHoliday").checked=!!override?.holiday;
   $("#dailyEditor").innerHTML=classes.map(classRow).join("")||classRow();
   bindClassRowButtons($("#dailyEditor"));
-  msg($("#dailyMsg"),override?"এই দিনের override আছে।":"Routine থেকে load হয়েছে — save করলেই এই দিনের জন্য override হবে।",true);
+  msg($("#dailyMsg"),override?"এই দিনের override আছে।":"Routine থেকে load হয়েছে — বদলে Save করলেই এই দিনের জন্য override হবে।",true);
+ }catch(e){ msg($("#dailyMsg"),"❌ Load হয়নি: "+e.message); }
 }
 async function saveDaily(){
-  const date=$("#dailyDate").value||todayStr();
-  await dbSet("dailyClasses",date,{date,holiday:$("#dailyHoliday").checked,classes:readClassRows($("#dailyEditor"))});
-  msg($("#dailyMsg"),"✅ Daily classes save হয়েছে।",true); refreshSessionClasses();
+  try{
+    const date=$("#dailyDate").value||todayStr();
+    const classes=readClassRows($("#dailyEditor"));
+    if(!$("#dailyHoliday").checked && !classes.length)
+      return msg($("#dailyMsg"),"⚠️ কোনো class লেখা হয়নি। “+ Class যোগ করুন” চেপে subject ও সময় লিখুন, অথবা ছুটি হলে উপরের checkbox দিন।");
+    await dbSet("dailyClasses",date,{date,holiday:$("#dailyHoliday").checked,classes});
+    await loadDaily(); // reload so saved ids stay stable
+    msg($("#dailyMsg"),`✅ ${date} তারিখের class save হয়েছে (${classes.length}টি)। পরের ধাপ: “▶ Session / QR” tab-এ ঐ তারিখ বেছে Session Open করুন।`,true);
+    refreshSessionClasses();
+  }catch(e){ msg($("#dailyMsg"),"❌ Save হয়নি: "+e.message+" — internet check করে আবার চেষ্টা করুন।"); }
+}
+async function addTestClassToday(){
+  try{
+    const date=todayStr();
+    const existing=await classesForDate(date);
+    if(existing.some(c=>c.subject==="Test Class")){ gotoAdminTab("session"); $("#sessionDate").value=date; await refreshSessionClasses();
+      return msg($("#sessionMsg"),"ℹ️ আজকের Test Class আগেই যোগ করা আছে — নিচে সেটি বেছে Session Open করুন।",true); }
+    const now=new Date(), pad=n=>String(n).padStart(2,"0");
+    const start=`${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const endD=new Date(now.getTime()+45*60000), end=`${pad(endD.getHours())}:${pad(endD.getMinutes())}`;
+    const classes=[...existing,{id:uid(),subject:"Test Class",teacher:me.name,start,end}];
+    await dbSet("dailyClasses",date,{date,holiday:false,classes});
+    $("#dailyDate").value=date; await loadDaily();
+    gotoAdminTab("session"); $("#sessionDate").value=date; await refreshSessionClasses();
+    const sel=$("#sessionClass"); const opt=[...sel.options].find(o=>o.textContent.includes("Test Class")); if(opt) sel.value=opt.value;
+    msg($("#sessionMsg"),"✅ আজকের জন্য Test Class যোগ হয়েছে। এখন “Session Open” চাপলেই QR ও PIN দেখাবে — student app থেকে scan/PIN দিয়ে test করুন। Test শেষে Daily Classes tab থেকে “Override মুছুন” চেপে মুছে ফেলুন।",true);
+  }catch(e){ msg($("#sessionMsg"),"❌ Test class যোগ হয়নি: "+e.message); }
 }
 
 // ---------- Admin: students ----------
@@ -451,7 +493,9 @@ async function init(){
   // student
   $("#scanBtn").onclick=()=>startScanner().catch(e=>msg($("#attendMsg"),"❌ Camera চালু হয়নি: "+e.message));
   $("#stopScanBtn").onclick=stopScanner;
-  $("#pinBtn").onclick=async()=>{ try{ const s=await giveAttendance({pin:$("#pinInput").value.trim()});
+  $("#pinBtn").onclick=async()=>{ const pin=$("#pinInput").value.trim();
+    if(!/^\d{6}$/.test(pin)) return msg($("#attendMsg"),"⚠️ Classroom screen-এ QR-এর পাশে দেখানো ৬ সংখ্যার PIN-টি লিখুন। PIN প্রতি ৪৫ সেকেন্ডে বদলায় — পুরনো PIN চলবে না।");
+    try{ const s=await giveAttendance({pin});
       msg($("#attendMsg"),`✅ Attendance সফল: ${s.subject}`,true); renderStudent();
     }catch(e){ msg($("#attendMsg"),"❌ "+e.message); } };
   // admin tabs
@@ -460,13 +504,19 @@ async function init(){
     $$("[data-admin-panel]").forEach(p=>p.classList.toggle("hidden",p.dataset.adminPanel!==t.dataset.adminTab));
   });
   $("#sessionDate").onchange=refreshSessionClasses;
+  $("#gotoRoutineBtn").onclick=()=>gotoAdminTab("routine");
+  $("#gotoDailyBtn").onclick=()=>gotoAdminTab("daily");
+  $("#testClassBtn").onclick=addTestClassToday;
   $("#openSessionBtn").onclick=openSession;
   $("#closeSessionBtn").onclick=closeSession;
   $("#saveRoutineBtn").onclick=saveRoutine;
   $("#loadDailyBtn").onclick=loadDaily;
   $("#addDailyClassBtn").onclick=()=>{ $("#dailyEditor").insertAdjacentHTML("beforeend",classRow()); bindClassRowButtons($("#dailyEditor")); };
   $("#saveDailyBtn").onclick=saveDaily;
-  $("#clearDailyBtn").onclick=async()=>{ await dbDelete("dailyClasses",$("#dailyDate").value||todayStr()); loadDaily(); refreshSessionClasses(); };
+  $("#clearDailyBtn").onclick=async()=>{ try{ await dbDelete("dailyClasses",$("#dailyDate").value||todayStr());
+      msg($("#dailyMsg"),"✅ Override মুছে ফেলা হয়েছে — এখন weekly routine-এর class দেখাবে।",true);
+      await loadDaily(); refreshSessionClasses();
+    }catch(e){ msg($("#dailyMsg"),"❌ মুছতে পারেনি: "+e.message); } };
   $("#studentSearch").oninput=renderStudents;
   $("#runReportBtn").onclick=runReport;
   $("#exportCsvBtn").onclick=exportCsv;
@@ -475,9 +525,10 @@ async function init(){
       msg($("#settingsMsg"),"📍 Location বসানো হয়েছে — Save করুন।",true);
     }catch(e){ msg($("#settingsMsg"),"❌ "+e.message); } };
   $("#saveSettingsBtn").onclick=async()=>{
-    settings={...settings,lat:+$("#setLat").value||0,lng:+$("#setLng").value||0,radius:+$("#setRadius").value||300,deptHead:$("#setDeptHead").value.trim()||"Tanjum Ara"};
-    await dbSet("settings","main",settings); renderDeptHead();
-    msg($("#settingsMsg"),"✅ Settings save হয়েছে।",true);
+    try{ settings={...settings,lat:+$("#setLat").value||0,lng:+$("#setLng").value||0,radius:+$("#setRadius").value||300,deptHead:$("#setDeptHead").value.trim()||"Tanjum Ara"};
+      await dbSet("settings","main",settings); renderDeptHead();
+      msg($("#settingsMsg"),"✅ Settings save হয়েছে।",true);
+    }catch(e){ msg($("#settingsMsg"),"❌ Settings save হয়নি: "+e.message); }
   };
 }
 init();
