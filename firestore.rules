@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myDoc() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && myDoc().role == 'admin'; }
+
+    // Users: own profile readable/updatable (but cannot self-promote to admin);
+    // admins manage everyone. Registration creates own doc as student.
+    match /users/{userId} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if signedIn() && request.auth.uid == userId
+                    && request.resource.data.role == 'student';
+      allow update: if isAdmin()
+                    || (signedIn() && request.auth.uid == userId
+                        && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // Routine / daily classes / settings: everyone signed-in reads, admins write
+    match /routine/{id}      { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /dailyClasses/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /settings/{id}     { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // Sessions: students read (to validate PIN/QR), admins create/rotate/close
+    match /sessions/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+
+    // Attendance: create only own record, only for an open, unexpired session,
+    // one doc per class+student (id = classKey_studentId) prevents duplicates.
+    match /attendance/{attId} {
+      allow read: if signedIn() && (resource.data.studentId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.studentId == request.auth.uid
+        && attId == request.resource.data.classKey + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/sessions/$( 'sess_' + request.resource.data.classKey ))
+        && get(/databases/$(database)/documents/sessions/$( 'sess_' + request.resource.data.classKey )).data.open == true
+        && get(/databases/$(database)/documents/sessions/$( 'sess_' + request.resource.data.classKey )).data.expiresAt > request.time.toMillis();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

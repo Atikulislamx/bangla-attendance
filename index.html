@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>বাংলা বিভাগ — Attendance | Islamia Government College</title>
+<meta name="description" content="Islamia Government College, Bangla Department (1st Year) class attendance system">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
+<link rel="stylesheet" href="css/styles.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="crest">🎓</div>
+    <div>
+      <h1>ইসলামিয়া সরকারি কলেজ</h1>
+      <p>বাংলা বিভাগ · প্রথম বর্ষ · Attendance System</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="modeBadge" class="badge warn hidden">Demo Mode</span>
+    <span id="userChip" class="badge hidden"></span>
+    <button id="logoutBtn" class="btn ghost hidden">Logout</button>
+  </div>
+</header>
+
+<div id="setupNotice" class="notice hidden">
+  ⚠️ <strong>Setup বাকি:</strong> Firebase config এখনো বসানো হয়নি, তাই অ্যাপটি <strong>Demo Mode</strong>-এ চলছে — data শুধু এই browser-এ থাকবে।
+  Demo admin login: <code>admin@demo.local</code> / <code>admin123</code> · বিস্তারিত README.md দেখুন।
+</div>
+
+<main>
+  <!-- AUTH -->
+  <section id="authView" class="card auth-card">
+    <div class="tabs">
+      <button class="tab active" data-auth-tab="login">Login</button>
+      <button class="tab" data-auth-tab="register">Student Registration</button>
+    </div>
+
+    <form id="loginForm">
+      <label>Email <input type="email" id="loginEmail" required autocomplete="email"></label>
+      <label>Password <input type="password" id="loginPassword" required autocomplete="current-password"></label>
+      <button class="btn primary big" type="submit">Login করুন</button>
+    </form>
+
+    <form id="registerForm" class="hidden">
+      <label>পূর্ণ নাম (Full Name) <input id="regName" required></label>
+      <div class="grid2">
+        <label>Roll <input id="regRoll" required></label>
+        <label>Phone <input id="regPhone" required type="tel"></label>
+      </div>
+      <label>Email <input type="email" id="regEmail" required autocomplete="email"></label>
+      <label>Password <input type="password" id="regPassword" required minlength="6" autocomplete="new-password"></label>
+      <p class="hint">📱 Registration-এর পর এই device-টাই আপনার account-এর সঙ্গে bind হয়ে যাবে। অন্য device থেকে attendance দেওয়া যাবে না।</p>
+      <button class="btn primary big" type="submit">Register করুন</button>
+    </form>
+    <p id="authMsg" class="msg"></p>
+  </section>
+
+  <!-- STUDENT -->
+  <section id="studentView" class="hidden">
+    <div class="card">
+      <h2>আজকের ক্লাস <span id="todayLabel" class="muted"></span></h2>
+      <div id="todayClasses"></div>
+    </div>
+    <div class="card">
+      <h2>Attendance দিন</h2>
+      <p class="hint">Classroom-এর screen-এ দেখানো QR scan করুন অথবা PIN দিন। Location (GPS) চালু রাখুন — campus-এর ভেতরে থাকতে হবে।</p>
+      <div id="qrReader" class="hidden"></div>
+      <div class="row">
+        <button id="scanBtn" class="btn primary">📷 QR Scan</button>
+        <button id="stopScanBtn" class="btn ghost hidden">Scan বন্ধ</button>
+      </div>
+      <div class="row">
+        <input id="pinInput" inputmode="numeric" maxlength="6" placeholder="6-digit PIN">
+        <button id="pinBtn" class="btn">PIN দিয়ে Attendance</button>
+      </div>
+      <p id="attendMsg" class="msg"></p>
+    </div>
+    <div class="card">
+      <h2>আমার Attendance</h2>
+      <div id="myStats" class="stats"></div>
+      <div id="myHistory"></div>
+    </div>
+  </section>
+
+  <!-- ADMIN -->
+  <section id="adminView" class="hidden">
+    <div class="tabs wrap">
+      <button class="tab active" data-admin-tab="session">▶ Session / QR</button>
+      <button class="tab" data-admin-tab="routine">Weekly Routine</button>
+      <button class="tab" data-admin-tab="daily">Daily Classes</button>
+      <button class="tab" data-admin-tab="students">Students</button>
+      <button class="tab" data-admin-tab="reports">Reports</button>
+      <button class="tab" data-admin-tab="settings">Settings</button>
+    </div>
+
+    <div class="card" data-admin-panel="session">
+      <h2>Attendance Session চালু করুন</h2>
+      <div class="row">
+        <input type="date" id="sessionDate">
+        <select id="sessionClass"></select>
+        <button id="openSessionBtn" class="btn primary">Session Open</button>
+        <button id="closeSessionBtn" class="btn danger hidden">Session Close</button>
+      </div>
+      <div id="sessionBox" class="session-box hidden">
+        <div id="sessionQr"></div>
+        <div class="pin-display">PIN: <strong id="sessionPin"></strong></div>
+        <p class="hint">QR/PIN প্রতি ৪৫ সেকেন্ডে বদলে যাবে · <span id="sessionCountdown"></span></p>
+        <p>উপস্থিত: <strong id="sessionCount">0</strong> জন</p>
+        <div id="sessionPresent"></div>
+      </div>
+      <p id="sessionMsg" class="msg"></p>
+    </div>
+
+    <div class="card hidden" data-admin-panel="routine">
+      <h2>Weekly Routine (সাপ্তাহিক)</h2>
+      <p class="hint">প্রতিদিনের class একবার সেট করে দিন। পরে Daily Classes থেকে নির্দিষ্ট দিনের পরিবর্তন করা যাবে।</p>
+      <div id="routineEditor"></div>
+      <button id="saveRoutineBtn" class="btn primary">Routine Save করুন</button>
+      <p id="routineMsg" class="msg"></p>
+    </div>
+
+    <div class="card hidden" data-admin-panel="daily">
+      <h2>Daily Classes (নির্দিষ্ট দিন)</h2>
+      <div class="row">
+        <input type="date" id="dailyDate">
+        <button id="loadDailyBtn" class="btn">Load</button>
+        <label class="check"><input type="checkbox" id="dailyHoliday"> এই দিন ছুটি / কোনো class নেই</label>
+      </div>
+      <div id="dailyEditor"></div>
+      <div class="row">
+        <button id="addDailyClassBtn" class="btn ghost">+ Class যোগ করুন</button>
+        <button id="saveDailyBtn" class="btn primary">Save করুন</button>
+        <button id="clearDailyBtn" class="btn danger">Override মুছুন (routine-এ ফিরুন)</button>
+      </div>
+      <p id="dailyMsg" class="msg"></p>
+    </div>
+
+    <div class="card hidden" data-admin-panel="students">
+      <h2>Students</h2>
+      <input id="studentSearch" placeholder="নাম / roll / phone দিয়ে খুঁজুন…">
+      <div id="studentList"></div>
+    </div>
+
+    <div class="card hidden" data-admin-panel="reports">
+      <h2>Reports</h2>
+      <div class="row">
+        <label>From <input type="date" id="reportFrom"></label>
+        <label>To <input type="date" id="reportTo"></label>
+        <button id="runReportBtn" class="btn primary">Report দেখুন</button>
+        <button id="exportCsvBtn" class="btn">⬇ CSV / Excel Export</button>
+      </div>
+      <div id="reportTable"></div>
+    </div>
+
+    <div class="card hidden" data-admin-panel="settings">
+      <h2>Settings</h2>
+      <h3>📍 Campus Location (Geofence)</h3>
+      <div class="grid2">
+        <label>Latitude <input id="setLat" type="number" step="any" placeholder="যেমন 24.4620"></label>
+        <label>Longitude <input id="setLng" type="number" step="any" placeholder="যেমন 89.7000"></label>
+      </div>
+      <label>Radius (meter) <input id="setRadius" type="number" min="50" step="10" value="300"></label>
+      <div class="row">
+        <button id="useMyLocationBtn" class="btn ghost">📍 আমার বর্তমান location বসান</button>
+        <button id="saveSettingsBtn" class="btn primary">Settings Save</button>
+      </div>
+      <p class="hint">Campus-এ দাঁড়িয়ে “আমার বর্তমান location” চাপলেই সঠিক point বসবে। GPS ভুলের জন্য radius কমপক্ষে ২০০–৩০০m রাখুন।</p>
+      <p id="settingsMsg" class="msg"></p>
+    </div>
+  </section>
+</main>
+
+<footer>Islamia Government College · Bangla Department · Attendance System</footer>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
