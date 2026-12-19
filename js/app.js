@@ -1,5 +1,30 @@
 import { firebaseConfig, isFirebaseConfigured } from "./firebase-config.js";
 
+// ---------- PWA: service worker + install prompt ----------
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.querySelector("#installBtn")?.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  document.querySelector("#installBtn")?.classList.add("hidden");
+});
+async function handleInstallClick() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
+    document.querySelector("#installBtn")?.classList.add("hidden");
+  } else {
+    alert("App install করতে:\n• Android (Chrome): browser menu (⋮) → “Install app” / “Add to Home screen”\n• iPhone (Safari): Share বাটন → “Add to Home Screen”");
+  }
+}
+
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const DAYS = ["রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"];
@@ -63,21 +88,30 @@ async function seedDemo(){
     users.push({id:"demo-admin",name:"Demo Admin",roll:"-",phone:"-",email:"admin@demo.local",passHash:await sha("admin123"),role:"admin",deviceId:"",createdAt:Date.now()});
     demoSave("users",users);
   }
-  if(!demoAll("settings").length) demoSave("settings",[{id:"main",lat:0,lng:0,radius:300}]);
+  if(!demoAll("settings").length) demoSave("settings",[{id:"main",lat:0,lng:0,radius:300,deptHead:"Tanjum Ara"}]);
   if(!demoAll("routine").length){
-    const mk=(subject,s,e)=>({id:uid(),subject,start:s,end:e});
-    demoSave("routine",[{id:"weekly",days:{0:[mk("বাংলা সাহিত্যের ইতিহাস","10:00","10:45"),mk("বাংলা কবিতা","10:45","11:30")],1:[mk("বাংলা গদ্য","10:00","10:45")],2:[mk("বাংলা উপন্যাস","10:00","10:45"),mk("বাংলা নাটক","10:45","11:30")],3:[mk("ভাষাতত্ত্ব","10:00","10:45")],4:[mk("বাংলা প্রবন্ধ","10:00","10:45")],5:[],6:[]}}]);
+    const mk=(subject,s,e,teacher="")=>({id:uid(),subject,teacher,start:s,end:e});
+    demoSave("routine",[{id:"weekly",days:{0:[mk("বাংলা সাহিত্যের ইতিহাস","10:00","10:45","Tanjum Ara"),mk("বাংলা কবিতা","10:45","11:30")],1:[mk("বাংলা গদ্য","10:00","10:45")],2:[mk("বাংলা উপন্যাস","10:00","10:45"),mk("বাংলা নাটক","10:45","11:30")],3:[mk("ভাষাতত্ত্ব","10:00","10:45")],4:[mk("বাংলা প্রবন্ধ","10:00","10:45")],5:[],6:[]}}]);
   }
 }
 
 // ---------- State ----------
 let me = null;           // current user doc
-let settings = {lat:0,lng:0,radius:300};
+let settings = {lat:0,lng:0,radius:300,deptHead:"Tanjum Ara"};
 let activeSession = null; // admin session being displayed
 let sessionTimer = null;
 let scanner = null;
 
-async function loadSettings(){ settings = (await dbGet("settings","main")) || settings; }
+async function loadSettings(){
+  const saved = await dbGet("settings","main");
+  if (saved) settings = {...settings, ...saved};
+  renderDeptHead();
+}
+function renderDeptHead(){
+  const name = (settings.deptHead || "Tanjum Ara").trim() || "Tanjum Ara";
+  $$(".deptHeadName").forEach(el => el.textContent = name);
+  const input = $("#setDeptHead"); if (input && document.activeElement !== input) input.value = name;
+}
 
 // ---------- Classes for a date ----------
 async function classesForDate(dateStr){
@@ -172,7 +206,7 @@ async function giveAttendance({pin=null, token=null, sessionId=null}){
   const existing = await dbGet("attendance",attId);
   if(existing) throw new Error("এই class-এ আপনার attendance আগেই দেওয়া হয়েছে।");
   await dbSet("attendance",attId,{
-    classKey:session.classKey, date:session.date, subject:session.subject,
+    classKey:session.classKey, date:session.date, subject:session.subject, teacher:session.teacher||"",
     studentId:me.id, studentName:me.name, roll:me.roll,
     lat:loc?.lat||null, lng:loc?.lng||null, deviceId:deviceId(), createdAt:Date.now()
   });
@@ -191,7 +225,7 @@ async function renderStudent(){
     const open=sessions.find(s=>s.classKey===key&&s.open&&s.expiresAt>Date.now());
     const pill = presentKeys.has(key)?'<span class="pill present">✓ Present</span>'
       : open?'<span class="pill open">Session চলছে</span>':'<span class="pill upcoming">অপেক্ষমাণ</span>';
-    return `<div class="class-item"><div><div class="time">${esc(c.start)}–${esc(c.end)}</div><div>${esc(c.subject)}</div></div>${pill}</div>`;
+    return `<div class="class-item"><div><div class="time">${esc(c.start)}–${esc(c.end)}</div><div>${esc(c.subject)}</div>${c.teacher?`<div class="teacher">👤 ${esc(c.teacher)}</div>`:""}</div>${pill}</div>`;
   }).join("") : '<p class="hint">আজ কোনো class নেই।</p>';
   // stats: classes from registration date to today
   const total = await countClassesBetween(new Date(me.createdAt||Date.now()).toISOString().slice(0,10), todayStr());
@@ -202,7 +236,7 @@ async function renderStudent(){
     <div class="stat"><b>${present}</b>উপস্থিত</div>
     <div class="stat"><b>${pct}%</b>উপস্থিতির হার</div>`;
   $("#myHistory").innerHTML = myAtt.sort((a,b)=>b.createdAt-a.createdAt).slice(0,30).map(a=>
-    `<div class="class-item"><div><strong>${esc(a.subject)}</strong><div class="muted">${esc(a.date)}</div></div><span class="pill present">✓ Present</span></div>`).join("")
+    `<div class="class-item"><div><strong>${esc(a.subject)}</strong>${a.teacher?`<div class="teacher">👤 ${esc(a.teacher)}</div>`:""}<div class="muted">${esc(a.date)}</div></div><span class="pill present">✓ Present</span></div>`).join("")
     || '<p class="hint">এখনো কোনো attendance নেই।</p>';
 }
 async function countClassesBetween(from,to){
@@ -228,7 +262,7 @@ async function stopScanner(){ if(scanner){ try{await scanner.stop();}catch{} sca
 async function refreshSessionClasses(){
   const date=$("#sessionDate").value||todayStr();
   const classes=await classesForDate(date);
-  $("#sessionClass").innerHTML = classes.map(c=>`<option value="${esc(c.id)}">${esc(c.start)}–${esc(c.end)} · ${esc(c.subject)}</option>`).join("")
+  $("#sessionClass").innerHTML = classes.map(c=>`<option value="${esc(c.id)}">${esc(c.start)}–${esc(c.end)} · ${esc(c.subject)}${c.teacher?` · ${esc(c.teacher)}`:""}</option>`).join("")
     || '<option value="">এই দিনে কোনো class নেই</option>';
 }
 function newTokenPin(){ return {token:uid()+uid(), pin:String(Math.floor(100000+Math.random()*900000))}; }
@@ -256,10 +290,10 @@ async function openSession(){
   const c=classes.find(x=>x.id===$("#sessionClass").value);
   if(!c) return msg($("#sessionMsg"),"আগে এই দিনের class যোগ করুন (Routine/Daily Classes)।");
   const key=classKey(date,c);
-  activeSession={id:"sess_"+key,classKey:key,date,subject:c.subject,open:true,createdBy:me.id,...newTokenPin(),expiresAt:Date.now()+50000};
+  activeSession={id:"sess_"+key,classKey:key,date,subject:c.subject,teacher:c.teacher||"",open:true,createdBy:me.id,...newTokenPin(),expiresAt:Date.now()+50000};
   await dbSet("sessions",activeSession.id,activeSession);
   $("#sessionBox").classList.remove("hidden"); $("#closeSessionBtn").classList.remove("hidden");
-  msg($("#sessionMsg"),`Session চালু: ${c.subject} — classroom screen-এ QR দেখান।`,true);
+  msg($("#sessionMsg"),`Session চালু: ${c.subject}${c.teacher?` (${c.teacher})`:""} — classroom screen-এ QR দেখান।`,true);
   rotateSession();
 }
 async function closeSession(){
@@ -273,12 +307,13 @@ async function closeSession(){
 }
 
 // ---------- Admin: routine & daily ----------
-function classRow(c={subject:"",start:"10:00",end:"10:45"}){
-  return `<div class="class-row"><input class="cr-subject" placeholder="Subject" value="${esc(c.subject)}"><input class="cr-start" type="time" value="${esc(c.start)}"><input class="cr-end" type="time" value="${esc(c.end)}"><button type="button" class="btn danger small cr-del">✕</button></div>`;
+function classRow(c={subject:"",teacher:"",start:"10:00",end:"10:45"}){
+  return `<div class="class-row"><input class="cr-subject" placeholder="Subject" value="${esc(c.subject)}"><input class="cr-teacher" placeholder="Teacher-এর নাম (ঐচ্ছিক)" value="${esc(c.teacher||"")}"><input class="cr-start" type="time" value="${esc(c.start)}"><input class="cr-end" type="time" value="${esc(c.end)}"><button type="button" class="btn danger small cr-del">✕</button></div>`;
 }
 function readClassRows(container){
   return [...container.querySelectorAll(".class-row")].map(r=>({
     id:uid(),subject:r.querySelector(".cr-subject").value.trim(),
+    teacher:r.querySelector(".cr-teacher")?.value.trim()||"",
     start:r.querySelector(".cr-start").value,end:r.querySelector(".cr-end").value
   })).filter(c=>c.subject);
 }
@@ -372,7 +407,7 @@ function showApp(){
     $("#sessionDate").value=todayStr(); $("#dailyDate").value=todayStr();
     $("#reportTo").value=todayStr(); $("#reportFrom").value=todayStr(new Date(Date.now()-29*864e5));
     refreshSessionClasses(); renderRoutine(); loadDaily(); renderStudents();
-    loadSettings().then(()=>{ $("#setLat").value=settings.lat||""; $("#setLng").value=settings.lng||""; $("#setRadius").value=settings.radius||300; });
+    loadSettings().then(()=>{ $("#setLat").value=settings.lat||""; $("#setLng").value=settings.lng||""; $("#setRadius").value=settings.radius||300; $("#setDeptHead").value=settings.deptHead||"Tanjum Ara"; });
   } else {
     $("#studentView").classList.remove("hidden"); renderStudent();
   }
@@ -405,6 +440,14 @@ async function init(){
       if(!fb) localStorage.setItem("att_session",me.id); showApp();
     }catch(err){ msg($("#authMsg"),"❌ "+err.message); } };
   $("#logoutBtn").onclick=logout;
+  const installBtn=$("#installBtn");
+  if(installBtn){
+    installBtn.onclick=handleInstallClick;
+    const isIos=/iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+    if(isIos && !standalone) installBtn.classList.remove("hidden"); // iOS: show Add-to-Home-Screen guidance
+    if(standalone) installBtn.classList.add("hidden");
+  }
   // student
   $("#scanBtn").onclick=()=>startScanner().catch(e=>msg($("#attendMsg"),"❌ Camera চালু হয়নি: "+e.message));
   $("#stopScanBtn").onclick=stopScanner;
@@ -432,8 +475,8 @@ async function init(){
       msg($("#settingsMsg"),"📍 Location বসানো হয়েছে — Save করুন।",true);
     }catch(e){ msg($("#settingsMsg"),"❌ "+e.message); } };
   $("#saveSettingsBtn").onclick=async()=>{
-    settings={lat:+$("#setLat").value||0,lng:+$("#setLng").value||0,radius:+$("#setRadius").value||300};
-    await dbSet("settings","main",settings);
+    settings={...settings,lat:+$("#setLat").value||0,lng:+$("#setLng").value||0,radius:+$("#setRadius").value||300,deptHead:$("#setDeptHead").value.trim()||"Tanjum Ara"};
+    await dbSet("settings","main",settings); renderDeptHead();
     msg($("#settingsMsg"),"✅ Settings save হয়েছে।",true);
   };
 }
