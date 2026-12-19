@@ -1,5 +1,6 @@
 # বাংলা বিভাগ Attendance System
-### Islamia Government College · Bangla Department · 1st Year
+### Islamia Government College (ইসলামিয়া সরকারি কলেজ) · Department of Bangla · Session 2025-26
+### স্থাপিত ১৯২১ · সিরাজগঞ্জ · বিভাগীয় প্রধান: Tanjum Ara (admin panel থেকে update করা যায়)
 
 Student self-registration + device binding + rotating QR/PIN + GPS geofence দিয়ে
 proxy-proof class attendance web app. সম্পূর্ণ free: GitHub Pages (hosting) + Firebase (Auth + Firestore)।
@@ -9,10 +10,20 @@ proxy-proof class attendance web app. সম্পূর্ণ free: GitHub Page
   অন্য device থেকে attendance দেওয়া যায় না; আজকের class list; QR scan বা PIN দিয়ে attendance;
   campus GPS geofence check; নিজের history + উপস্থিতির হার।
 - **Admin (আপনি + teacher):** weekly routine (৭ দিন), daily class add/edit/cancel/holiday,
+  প্রতি subject-এর সঙ্গে teacher-এর নাম যোগ করা, department head-এর নাম update,
   প্রতি class-এ rotating QR + PIN session (৪৫ সেকেন্ডে বদলায়), student management
   (delete, device reset, admin করা), report (মোট class/উপস্থিত/% , date filter, CSV/Excel export),
   campus location settings।
 - **Anti-proxy:** device binding + বদলে যাওয়া QR/PIN + geofence + এক class-এ একবারই attendance।
+
+## 📲 App Install (PWA) — Android + iPhone
+এই web app-টি installable PWA: একই link থেকে Android ও iPhone দুটোতেই
+home screen-এ app হিসেবে install হয়, আলাদা APK/App Store লাগে না।
+- **Android (Chrome):** link খুলুন → “📲 App Install করুন” বাটন চাপুন
+  (বা browser menu ⋮ → **Install app / Add to Home screen**)।
+- **iPhone (Safari):** link খুলুন → **Share** বাটন → **Add to Home Screen** → Add।
+- Install-এর পর home screen-এর icon থেকে app খুলবে; update দিলে auto update হবে।
+- Student ও admin একই app ব্যবহার করবে — login অনুযায়ী panel বদলে যাবে।
 
 ## Demo Mode (Firebase ছাড়াই test)
 Config না বসালে অ্যাপ Demo Mode-এ চলবে (data শুধু এই browser-এ)।
@@ -74,8 +85,16 @@ Admin Panel → **Weekly Routine**-এ প্রতিদিনের class ব�
 ## File structure
 ```
 index.html            মূল page (student + admin UI)
+manifest.webmanifest  PWA manifest (installable app)
+sw.js                 service worker (app shell cache; Firebase API cache হয় না)
+assets/logo.png       college logo
+assets/icon-*.png     PWA app icon (192/512/maskable)
 css/styles.css        design
 js/app.js             পুরো app logic
 js/firebase-config.js আপনার Firebase config এখানে
 firestore.rules       Firestore security rules
 ```
+
+---
+Developed by [Atikul Islam Rabbi](https://atikulislam.me), Student, Department of Bangla,
+Islamia Government College.

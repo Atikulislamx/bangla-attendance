@@ -3,9 +3,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>বাংলা বিভাগ — Attendance | Islamia Government College</title>
-<meta name="description" content="Islamia Government College, Bangla Department (1st Year) class attendance system">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎓</text></svg>">
+<title>বাংলা বিভাগ Attendance — Islamia Government College</title>
+<meta name="description" content="Islamia Government College, Department of Bangla, Session 2025-26 — class attendance app">
+<meta name="theme-color" content="#1e2bd8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="assets/favicon-64.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Bangla Attendance">
 <link rel="stylesheet" href="css/styles.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -13,13 +20,15 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <div class="crest">🎓</div>
+    <img class="crest" src="assets/logo.png" alt="ইসলামিয়া সরকারি কলেজের লোগো">
     <div>
       <h1>ইসলামিয়া সরকারি কলেজ</h1>
-      <p>বাংলা বিভাগ · প্রথম বর্ষ · Attendance System</p>
+      <p>Islamia Government College · স্থাপিত ১৯২১ · সিরাজগঞ্জ</p>
+      <p>বাংলা বিভাগ (Department of Bangla) · Session 2025-26 · Attendance</p>
     </div>
   </div>
   <div class="top-actions">
+    <button id="installBtn" class="btn install hidden">📲 App Install করুন</button>
     <span id="modeBadge" class="badge warn hidden">Demo Mode</span>
     <span id="userChip" class="badge hidden"></span>
     <button id="logoutBtn" class="btn ghost hidden">Logout</button>
@@ -57,6 +66,8 @@
       <button class="btn primary big" type="submit">Register করুন</button>
     </form>
     <p id="authMsg" class="msg"></p>
+    <p class="dept-head">বিভাগীয় প্রধান (Department Head): <strong class="deptHeadName">Tanjum Ara</strong></p>
+    <p class="credit">Developed by <a href="https://atikulislam.me" target="_blank" rel="noopener">Atikul Islam Rabbi</a>, Student, Department of Bangla, Islamia Government College</p>
   </section>
 
   <!-- STUDENT -->
@@ -158,6 +169,9 @@
 
     <div class="card hidden" data-admin-panel="settings">
       <h2>Settings</h2>
+      <h3>👤 বিভাগীয় প্রধান (Department Head)</h3>
+      <label>Department Head-এর নাম <input id="setDeptHead" placeholder="যেমন Tanjum Ara"></label>
+      <p class="hint">বিভাগীয় প্রধান বদলালে এখান থেকে নাম update করুন — login screen-এ দেখাবে। নিচের Save বাটনেই save হবে।</p>
       <h3>📍 Campus Location (Geofence)</h3>
       <div class="grid2">
         <label>Latitude <input id="setLat" type="number" step="any" placeholder="যেমন 24.4620"></label>
@@ -174,7 +188,11 @@
   </section>
 </main>
 
-<footer>Islamia Government College · Bangla Department · Attendance System</footer>
+<footer>
+  <p>ইসলামিয়া সরকারি কলেজ (Islamia Government College) · বাংলা বিভাগ · Session 2025-26<br>
+  বিভাগীয় প্রধান: <strong class="deptHeadName">Tanjum Ara</strong></p>
+  <p class="credit">Developed by <a href="https://atikulislam.me" target="_blank" rel="noopener">Atikul Islam Rabbi</a>, Student, Department of Bangla, Islamia Government College</p>
+</footer>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
